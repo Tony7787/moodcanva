@@ -1,0 +1,6 @@
+__pycache__/
+*.pyc
+.env
+canvas_data.json
+remember_login.json
+uploads/
