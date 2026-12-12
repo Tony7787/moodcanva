@@ -1,0 +1,1175 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>抒發畫布 Mood Canvas</title>
+  <style>
+    :root {
+      --bg-dark: #1A1025;
+      --surface: #2D1B42;
+      --panel: #3A2254;
+      --accent: #9D4EDD;
+      --accent-hover: #8437C8;
+      --text: #F5EEFF;
+      --text-soft: #D8B4FE;
+      --border: #5A3682;
+    }
+
+    * {
+      box-sizing: border-box;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans TC", sans-serif;
+    }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background: var(--bg-dark);
+      color: var(--text);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 16px;
+    }
+
+    .app-shell {
+      width: 100%;
+      max-width: 440px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      padding-bottom: 24px;
+    }
+
+    .card {
+      background: var(--surface);
+      border-radius: 14px;
+      padding: 14px;
+      border: 1px solid rgba(224, 170, 255, 0.12);
+    }
+
+    .auth-screen {
+      margin-top: 24px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      align-items: center;
+      text-align: center;
+    }
+
+    .auth-title {
+      font-size: 28px;
+      font-weight: 700;
+      margin: 0;
+    }
+
+    .auth-subtitle {
+      font-size: 13px;
+      color: var(--text-soft);
+      margin: 0 0 4px 0;
+    }
+
+    .field-group {
+      width: 100%;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      text-align: left;
+    }
+
+    .field-group label {
+      font-size: 12px;
+      color: var(--text-soft);
+    }
+
+    input[type="text"],
+    input[type="password"],
+    select {
+      width: 100%;
+      padding: 10px 12px;
+      border-radius: 10px;
+      border: 1px solid var(--accent);
+      background: var(--panel);
+      color: var(--text);
+      font-size: 14px;
+      outline: none;
+    }
+
+    input:focus,
+    select:focus {
+      border-color: #E0AAFF;
+    }
+
+    .remember-row {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 13px;
+    }
+
+    .btn-row {
+      width: 100%;
+      display: flex;
+      gap: 10px;
+      justify-content: center;
+    }
+
+    button {
+      border: none;
+      border-radius: 10px;
+      padding: 10px 14px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      color: #FFFFFF;
+      background: var(--accent);
+      transition: background 0.15s ease, transform 0.05s ease;
+    }
+
+    button:hover {
+      background: var(--accent-hover);
+    }
+
+    button:active {
+      transform: scale(0.98);
+    }
+
+    button.secondary {
+      background: var(--panel);
+      color: var(--text);
+    }
+
+    button.link-btn {
+      background: transparent;
+      color: #E0AAFF;
+      padding: 4px 8px;
+      font-size: 12px;
+    }
+
+    .top-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      font-size: 12px;
+    }
+
+    .share-badge {
+      color: #E0AAFF;
+      font-weight: 700;
+    }
+
+    .compact-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .preview-wrap {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 12px;
+    }
+
+    .color-preview {
+      width: 28px;
+      height: 28px;
+      border-radius: 7px;
+      border: 1px solid #FFFFFF;
+      background: #000000;
+      flex-shrink: 0;
+    }
+
+    .expanded-panel {
+      margin-top: 10px;
+      display: none;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .expanded-panel.open {
+      display: flex;
+    }
+
+    .palette-grid {
+      display: grid;
+      grid-template-columns: repeat(16, 1fr);
+      gap: 3px;
+    }
+
+    .swatch {
+      aspect-ratio: 1 / 1;
+      border-radius: 3px;
+      cursor: pointer;
+      border: 1px solid rgba(255, 255, 255, 0.15);
+    }
+
+    .sliders-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      font-size: 11px;
+    }
+
+    input[type="range"] {
+      width: 100%;
+      accent-color: var(--accent);
+      cursor: pointer;
+    }
+
+    .canvas-box {
+      width: 340px;
+      height: 340px;
+      max-width: 100%;
+      aspect-ratio: 1 / 1;
+      margin: 0 auto;
+      background: #FFFFFF;
+      border-radius: 14px;
+      overflow: hidden;
+      position: relative;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+    }
+
+    .canvas-box canvas {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+      touch-action: none;
+      cursor: crosshair;
+    }
+
+    #base-canvas {
+      pointer-events: none;
+    }
+
+    #draw-canvas {
+      background: transparent;
+    }
+
+    .history-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 10px;
+    }
+
+    .history-card {
+      background: #FFFFFF;
+      color: #222222;
+      border-radius: 10px;
+      padding: 8px;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .history-card img {
+      width: 100%;
+      aspect-ratio: 1 / 1;
+      object-fit: contain;
+      background: #FFFFFF;
+      border-radius: 6px;
+    }
+
+    .partner-preview {
+      width: 280px;
+      height: 280px;
+      max-width: 100%;
+      aspect-ratio: 1 / 1;
+      background: #FFFFFF;
+      color: #111111;
+      border-radius: 14px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      padding: 10px;
+      margin: 0 auto;
+      overflow: hidden;
+    }
+
+    .partner-preview img {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+    }
+
+    .inline-form {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+    }
+
+    .bottom-nav {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+      background: var(--surface);
+      padding: 8px;
+      border-radius: 14px;
+      position: sticky;
+      bottom: 8px;
+    }
+
+    .bottom-nav button.inactive {
+      background: #3E255C;
+      color: var(--text);
+    }
+
+    .toast {
+      position: fixed;
+      top: 16px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: var(--accent);
+      color: #FFFFFF;
+      padding: 10px 18px;
+      border-radius: 10px;
+      font-size: 13px;
+      font-weight: 600;
+      z-index: 999;
+      display: none;
+      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.4);
+      max-width: 90vw;
+      text-align: center;
+    }
+
+    .hidden {
+      display: none !important;
+    }
+  </style>
+</head>
+<body>
+  <div id="toast" class="toast"></div>
+
+  <div class="app-shell">
+    <div id="auth-screen" class="card auth-screen">
+      <div style="font-size: 44px;">🎨</div>
+      <h1 class="auth-title">抒發畫布</h1>
+      <p id="auth-subtitle" class="auth-subtitle">請輸入帳號與密碼登入，或選擇註冊 / 忘記密碼</p>
+
+      <div class="field-group">
+        <label for="auth-username">帳號</label>
+        <input id="auth-username" type="text" placeholder="輸入帳號" />
+      </div>
+
+      <div id="group-password" class="field-group">
+        <label for="auth-password">密碼</label>
+        <input id="auth-password" type="password" placeholder="輸入密碼" />
+      </div>
+
+      <div id="group-nickname" class="field-group hidden">
+        <label for="auth-nickname">暱稱</label>
+        <input id="auth-nickname" type="text" placeholder="輸入在別人畫面中顯示的暱稱" />
+      </div>
+
+      <div id="group-new-password" class="field-group hidden">
+        <label for="auth-new-password">新密碼</label>
+        <input id="auth-new-password" type="password" placeholder="輸入要重設的新密碼" />
+      </div>
+
+      <div id="remember-row" class="remember-row">
+        <input id="remember-checkbox" type="checkbox" />
+        <label for="remember-checkbox">記住帳號/密碼</label>
+      </div>
+
+      <div id="auth-buttons-login" class="btn-row">
+        <button onclick="handleLogin()" style="flex: 1;">登入</button>
+        <button class="secondary" onclick="switchAuthMode('register')" style="flex: 1;">註冊</button>
+      </div>
+      <button id="btn-forgot" class="link-btn" onclick="switchAuthMode('forgot')">忘記密碼</button>
+
+      <div id="auth-buttons-register" class="btn-row hidden">
+        <button onclick="handleRegister()" style="flex: 1.5;">完成註冊</button>
+        <button class="secondary" onclick="switchAuthMode('login')" style="flex: 1;">返回登入</button>
+      </div>
+
+      <div id="auth-buttons-forgot" class="btn-row hidden">
+        <button onclick="handleResetPassword()" style="flex: 1.5;">確認重設密碼</button>
+        <button class="secondary" onclick="switchAuthMode('login')" style="flex: 1;">返回登入</button>
+      </div>
+    </div>
+
+    <div id="main-screen" class="hidden" style="display: flex; flex-direction: column; gap: 12px;">
+      <div class="card top-header">
+        <div>
+          <div>帳號：<strong id="header-username"></strong></div>
+          <div class="share-badge">我的終身分享碼：<span id="header-share-code"></span></div>
+        </div>
+        <button class="secondary" onclick="handleLogout()">登出</button>
+      </div>
+
+      <div id="tab-canvas" style="display: flex; flex-direction: column; gap: 10px;">
+        <div class="card">
+          <div class="compact-bar">
+            <div class="preview-wrap">
+              <div id="color-preview" class="color-preview"></div>
+              <span id="color-info">#000000 | 粗4 | 濃100%</span>
+            </div>
+            <div style="display: flex; gap: 6px;">
+              <button id="btn-eraser" class="secondary" onclick="toggleEraser()">橡皮擦</button>
+              <button id="btn-toggle-palette" onclick="togglePalettePanel()">512色/調整</button>
+            </div>
+          </div>
+
+          <div id="expanded-panel" class="expanded-panel">
+            <div id="palette-group-label" style="font-size: 11px; color: #E0AAFF;">
+              512色色階區：第 1 / 8 區（第 1～64 色）
+            </div>
+            <input id="palette-group-slider" type="range" min="0" max="7" step="1" value="0" oninput="onGroupSlider(this.value)" />
+            <div id="palette-grid" class="palette-grid"></div>
+
+            <div class="sliders-row">
+              <div>
+                <div>筆刷粗細：<span id="width-val">4</span>px</div>
+                <input id="width-slider" type="range" min="1" max="24" step="1" value="4" oninput="onWidthSlider(this.value)" />
+              </div>
+              <div>
+                <div>顏色濃淡：<span id="opacity-val">100</span>%</div>
+                <input id="opacity-slider" type="range" min="0.1" max="1" step="0.1" value="1" oninput="onOpacitySlider(this.value)" />
+              </div>
+            </div>
+
+            <div class="btn-row">
+              <button class="secondary" onclick="undoStroke()" style="flex: 1;">復原</button>
+              <button class="secondary" onclick="clearCanvasStrokes()" style="flex: 1;">清筆畫</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="canvas-box">
+          <canvas id="base-canvas" width="340" height="340"></canvas>
+          <canvas id="draw-canvas" width="340" height="340"></canvas>
+        </div>
+
+        <button onclick="uploadCanvas()" style="width: 100%; height: 44px; font-size: 14px;">
+          更新並存入雲端
+        </button>
+      </div>
+
+      <div id="tab-history" class="card hidden" style="display: flex; flex-direction: column; gap: 10px;">
+        <div id="history-title" style="font-size: 13px; font-weight: 600;">歷史畫布</div>
+        <div id="history-grid" class="history-grid"></div>
+      </div>
+
+      <div id="tab-partner" class="hidden" style="display: flex; flex-direction: column; gap: 10px;">
+        <div class="card" style="display: flex; flex-direction: column; gap: 10px;">
+          <div class="inline-form">
+            <input id="my-nickname-input" type="text" placeholder="我的暱稱（別人看到的名稱）" />
+            <button onclick="saveMyNickname()" style="white-space: nowrap;">存暱稱</button>
+          </div>
+
+          <div class="inline-form">
+            <input id="share-code-input" type="text" placeholder="輸入對方 6 位數分享碼（如 A7K9M2）" />
+            <button onclick="pairByCode(document.getElementById('share-code-input').value)" style="white-space: nowrap;">配對</button>
+          </div>
+
+          <div id="paired-dropdown-row" class="field-group hidden">
+            <label for="paired-select">已配對的分享對象（選擇後直接切換）</label>
+            <select id="paired-select" onchange="switchSelectedPartner()"></select>
+          </div>
+
+          <div class="inline-form">
+            <input id="friend-nickname-input" type="text" placeholder="設定對方暱稱（僅自己看到，方便辨識）" />
+            <button onclick="saveFriendNickname()" style="white-space: nowrap;">存對方暱稱</button>
+          </div>
+        </div>
+
+        <div class="card" style="display: flex; flex-direction: column; gap: 8px; align-items: center;">
+          <div id="partner-preview" class="partner-preview">尚未配對分享號碼</div>
+          <div id="partner-meta" style="font-size: 11px; color: var(--text-soft);"></div>
+          <button id="btn-add-stroke" class="hidden" onclick="addStrokeOnPartnerCanvas()" style="width: 220px; height: 40px;">
+            加上一筆
+          </button>
+        </div>
+      </div>
+
+      <div class="bottom-nav">
+        <button id="nav-0" onclick="switchTab(0)">空白畫布</button>
+        <button id="nav-1" class="inactive" onclick="switchTab(1)">歷史畫布</button>
+        <button id="nav-2" class="inactive" onclick="switchTab(2)">對方畫布</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const API_BASE_URL = "https://moodcanva.onrender.com";
+    const REMEMBER_KEY = "moodcanvas_remember_v1";
+    const CANVAS_SIZE = 340;
+
+    const PALETTE_512 = (() => {
+      const levels = [0, 36, 73, 109, 146, 182, 219, 255];
+      const list = new Array(512);
+      let idx = 0;
+      for (let r = 0; r < 8; r++) {
+        for (let g = 0; g < 8; g++) {
+          for (let b = 0; b < 8; b++) {
+            list[idx++] =
+              "#" +
+              levels[r].toString(16).padStart(2, "0").toUpperCase() +
+              levels[g].toString(16).padStart(2, "0").toUpperCase() +
+              levels[b].toString(16).padStart(2, "0").toUpperCase();
+          }
+        }
+      }
+      return list;
+    })();
+
+    const rgbaCache = new Map();
+    function hexToRgba(hex, opacity) {
+      const key = `${hex}|${opacity}`;
+      let cached = rgbaCache.get(key);
+      if (!cached) {
+        const clean = hex.replace("#", "");
+        const r = parseInt(clean.slice(0, 2), 16);
+        const g = parseInt(clean.slice(2, 4), 16);
+        const b = parseInt(clean.slice(4, 6), 16);
+        cached = `rgba(${r}, ${g}, ${b}, ${opacity})`;
+        rgbaCache.set(key, cached);
+      }
+      return cached;
+    }
+
+    const session = {
+      username: "",
+      nickname: "",
+      shareCode: "",
+      partner: "",
+      partnerNickname: "",
+      partnerShareCode: "",
+      pairedList: [],
+      latestPartnerImage: null,
+    };
+
+    const baseCanvas = document.getElementById("base-canvas");
+    const baseCtx = baseCanvas.getContext("2d");
+    const drawCanvas = document.getElementById("draw-canvas");
+    const drawCtx = drawCanvas.getContext("2d");
+
+    const toastEl = document.getElementById("toast");
+    const colorPreviewEl = document.getElementById("color-preview");
+    const colorInfoEl = document.getElementById("color-info");
+    const paletteGroupLabelEl = document.getElementById("palette-group-label");
+    const paletteGridEl = document.getElementById("palette-grid");
+
+    let currentColor = "#000000";
+    let currentWidth = 4;
+    let currentOpacity = 1.0;
+    let isEraser = false;
+    let isDrawing = false;
+    let lastPos = null;
+    let hasBaseOrStrokes = false;
+    let strokes = [];
+    let undoSnapshots = [];
+    let isLoadingPairedSelect = false;
+
+    function showToast(msg) {
+      toastEl.textContent = msg;
+      toastEl.style.display = "block";
+      clearTimeout(showToast._timer);
+      showToast._timer = setTimeout(() => {
+        toastEl.style.display = "none";
+      }, 2800);
+    }
+
+    function updateBrushPreview() {
+      if (isEraser) {
+        colorPreviewEl.style.background = "#FFFFFF";
+        colorInfoEl.textContent = `橡皮擦 | 粗${currentWidth}`;
+      } else {
+        colorPreviewEl.style.background = hexToRgba(currentColor, currentOpacity);
+        colorInfoEl.textContent = `${currentColor} | 粗${currentWidth} | 濃${Math.round(currentOpacity * 100)}%`;
+      }
+    }
+
+    const swatches = [];
+    for (let i = 0; i < 64; i++) {
+      const sw = document.createElement("div");
+      sw.className = "swatch";
+      sw.onclick = () => {
+        currentColor = sw.dataset.hex;
+        isEraser = false;
+        updateBrushPreview();
+      };
+      swatches.push(sw);
+      paletteGridEl.appendChild(sw);
+    }
+
+    function renderPaletteGroup(groupIdx) {
+      const idx = Math.max(0, Math.min(7, Number(groupIdx) || 0));
+      const start = idx * 64;
+      const end = start + 64;
+      paletteGroupLabelEl.textContent =
+        `512色色階區：第 ${idx + 1} / 8 區（第 ${start + 1}～${end} 色）`;
+
+      for (let i = 0; i < 64; i++) {
+        const hex = PALETTE_512[start + i];
+        swatches[i].dataset.hex = hex;
+        swatches[i].style.background = hex;
+      }
+    }
+
+    function onGroupSlider(val) {
+      renderPaletteGroup(val);
+    }
+
+    function onWidthSlider(val) {
+      currentWidth = Number(val);
+      document.getElementById("width-val").textContent = currentWidth;
+      updateBrushPreview();
+    }
+
+    function onOpacitySlider(val) {
+      currentOpacity = Number(val);
+      document.getElementById("opacity-val").textContent = Math.round(currentOpacity * 100);
+      updateBrushPreview();
+    }
+
+    function toggleEraser() {
+      isEraser = !isEraser;
+      updateBrushPreview();
+    }
+
+    function togglePalettePanel() {
+      const panel = document.getElementById("expanded-panel");
+      const btn = document.getElementById("btn-toggle-palette");
+      const open = panel.classList.toggle("open");
+      btn.textContent = open ? "收合色盤" : "512色/調整";
+    }
+
+    function clearActiveLayer() {
+      drawCtx.clearRect(0, 0, CANVAS_SIZE, CANVAS_SIZE);
+    }
+
+    function pushUndoSnapshot() {
+      undoSnapshots.push({
+        baseData: baseCtx.getImageData(0, 0, CANVAS_SIZE, CANVAS_SIZE),
+        strokesCount: strokes.length,
+        hasBaseOrStrokes,
+      });
+      if (undoSnapshots.length > 30) {
+        undoSnapshots.shift();
+      }
+    }
+
+    function drawSegmentOnContext(targetCtx, s) {
+      targetCtx.save();
+      targetCtx.beginPath();
+      targetCtx.moveTo(s.x1, s.y1);
+      targetCtx.lineTo(s.x2, s.y2);
+      targetCtx.strokeStyle = hexToRgba(s.color, s.opacity);
+      targetCtx.lineWidth = s.width;
+      targetCtx.lineCap = "round";
+      targetCtx.lineJoin = "round";
+      targetCtx.stroke();
+      targetCtx.restore();
+    }
+
+    function resetBlankCanvas() {
+      baseCtx.fillStyle = "#FFFFFF";
+      baseCtx.fillRect(0, 0, CANVAS_SIZE, CANVAS_SIZE);
+      clearActiveLayer();
+      strokes = [];
+      undoSnapshots = [];
+      lastPos = null;
+      hasBaseOrStrokes = false;
+    }
+
+    function undoStroke() {
+      if (!undoSnapshots.length) {
+        showToast("已經沒有可以復原的筆畫囉");
+        return;
+      }
+      const snap = undoSnapshots.pop();
+      baseCtx.putImageData(snap.baseData, 0, 0);
+      strokes.length = snap.strokesCount;
+      hasBaseOrStrokes = snap.hasBaseOrStrokes;
+      clearActiveLayer();
+    }
+
+    function clearCanvasStrokes() {
+      if (!strokes.length && !undoSnapshots.length) return;
+      pushUndoSnapshot();
+      strokes = [];
+      clearActiveLayer();
+    }
+
+    function getCanvasPoint(e) {
+      const rect = drawCanvas.getBoundingClientRect();
+      return {
+        x: ((e.clientX - rect.left) * CANVAS_SIZE) / rect.width,
+        y: ((e.clientY - rect.top) * CANVAS_SIZE) / rect.height,
+      };
+    }
+
+    drawCanvas.addEventListener("pointerdown", (e) => {
+      drawCanvas.setPointerCapture(e.pointerId);
+      pushUndoSnapshot();
+      isDrawing = true;
+      lastPos = getCanvasPoint(e);
+    });
+
+    drawCanvas.addEventListener("pointermove", (e) => {
+      if (!isDrawing || !lastPos) return;
+      const pt = getCanvasPoint(e);
+      const stroke = {
+        x1: lastPos.x,
+        y1: lastPos.y,
+        x2: pt.x,
+        y2: pt.y,
+        color: isEraser ? "#FFFFFF" : currentColor,
+        width: currentWidth,
+        opacity: isEraser ? 1.0 : currentOpacity,
+      };
+      strokes.push(stroke);
+      hasBaseOrStrokes = true;
+      drawSegmentOnContext(drawCtx, stroke);
+      lastPos = pt;
+    });
+
+    function commitStrokeToBase() {
+      if (!isDrawing) return;
+      isDrawing = false;
+      lastPos = null;
+      if (strokes.length > 0) {
+        baseCtx.drawImage(drawCanvas, 0, 0);
+        clearActiveLayer();
+      }
+    }
+
+    drawCanvas.addEventListener("pointerup", commitStrokeToBase);
+    drawCanvas.addEventListener("pointercancel", commitStrokeToBase);
+
+    async function loadImageUrlToCanvas(url, label) {
+      try {
+        if (!url) {
+          showToast("找不到可載入的畫布圖片網址");
+          return false;
+        }
+        const resp = await fetch(url, { mode: "cors" });
+        if (!resp.ok) {
+          throw new Error(`圖片下載失敗（HTTP ${resp.status}）`);
+        }
+        const blob = await resp.blob();
+        const objectUrl = URL.createObjectURL(blob);
+
+        const img = new Image();
+        await new Promise((resolve, reject) => {
+          img.onload = () => {
+            URL.revokeObjectURL(objectUrl);
+            resolve();
+          };
+          img.onerror = () => {
+            URL.revokeObjectURL(objectUrl);
+            reject(new Error("圖片解碼失敗"));
+          };
+          img.src = objectUrl;
+        });
+
+        baseCtx.fillStyle = "#FFFFFF";
+        baseCtx.fillRect(0, 0, CANVAS_SIZE, CANVAS_SIZE);
+        baseCtx.drawImage(img, 0, 0, CANVAS_SIZE, CANVAS_SIZE);
+        clearActiveLayer();
+        strokes = [];
+        undoSnapshots = [];
+        lastPos = null;
+        hasBaseOrStrokes = true;
+
+        showToast(`已載入「${label}」，現在可以繼續繪畫！`);
+        return true;
+      } catch (err) {
+        showToast(`載入畫布失敗：${err.message}`);
+        return false;
+      }
+    }
+
+    function exportMergedCanvasToBlob() {
+      const merged = document.createElement("canvas");
+      merged.width = CANVAS_SIZE;
+      merged.height = CANVAS_SIZE;
+      const mCtx = merged.getContext("2d");
+      mCtx.drawImage(baseCanvas, 0, 0);
+      mCtx.drawImage(drawCanvas, 0, 0);
+      return new Promise((resolve) => merged.toBlob(resolve, "image/png"));
+    }
+
+    async function uploadCanvas() {
+      if (!hasBaseOrStrokes && strokes.length === 0) {
+        showToast("畫布還是空白的，先畫點什麼再按更新吧！");
+        return;
+      }
+      try {
+        const blob = await exportMergedCanvasToBlob();
+        const fd = new FormData();
+        fd.append("username", session.username);
+        fd.append("file", blob, "canvas.png");
+
+        const res = await fetch(`${API_BASE_URL}/upload_canvas`, {
+          method: "POST",
+          body: fd,
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          showToast(data.detail || "上傳失敗");
+          return;
+        }
+        showToast(`已更新並存入雲端歷史畫布（${data.total_history}/100 張）！`);
+      } catch (err) {
+        showToast(`連線後端失敗：${err.message}`);
+      }
+    }
+
+    function loadRemembered() {
+      try {
+        const raw = localStorage.getItem(REMEMBER_KEY);
+        if (!raw) return;
+        const parsed = JSON.parse(raw);
+        if (parsed.remember) {
+          document.getElementById("remember-checkbox").checked = true;
+          document.getElementById("auth-username").value = parsed.username || "";
+          document.getElementById("auth-password").value = parsed.password || "";
+        }
+      } catch (_) {}
+    }
+
+    function saveRemembered(remember, username = "", password = "") {
+      try {
+        if (remember) {
+          localStorage.setItem(REMEMBER_KEY, JSON.stringify({ remember: true, username, password }));
+        } else {
+          localStorage.removeItem(REMEMBER_KEY);
+        }
+      } catch (_) {}
+    }
+
+    function switchAuthMode(mode) {
+      const sub = document.getElementById("auth-subtitle");
+      document.getElementById("group-password").classList.toggle("hidden", mode === "forgot");
+      document.getElementById("group-nickname").classList.toggle("hidden", mode !== "register");
+      document.getElementById("group-new-password").classList.toggle("hidden", mode !== "forgot");
+      document.getElementById("remember-row").classList.toggle("hidden", mode !== "login");
+
+      document.getElementById("auth-buttons-login").classList.toggle("hidden", mode !== "login");
+      document.getElementById("btn-forgot").classList.toggle("hidden", mode !== "login");
+      document.getElementById("auth-buttons-register").classList.toggle("hidden", mode !== "register");
+      document.getElementById("auth-buttons-forgot").classList.toggle("hidden", mode !== "forgot");
+
+      if (mode === "login") sub.textContent = "請輸入帳號與密碼登入，或選擇註冊 / 忘記密碼";
+      if (mode === "register") sub.textContent = "填寫帳號、密碼與暱稱，完成後將返回登入頁";
+      if (mode === "forgot") sub.textContent = "輸入帳號與新密碼，重設後返回登入頁";
+    }
+
+    function applySessionInfo(info) {
+      session.username = info.username || "";
+      session.nickname = info.nickname || session.username;
+      session.shareCode = info.share_code || "";
+      session.partner = info.partner || "";
+      session.partnerNickname = info.partner_nickname || "";
+      session.partnerShareCode = info.partner_share_code || "";
+      session.pairedList = info.paired_list || [];
+
+      document.getElementById("header-username").textContent = session.username;
+      document.getElementById("header-share-code").textContent = session.shareCode;
+    }
+
+    async function handleLogin() {
+      const u = document.getElementById("auth-username").value.trim();
+      const p = document.getElementById("auth-password").value.trim();
+      if (!u || !p) {
+        showToast("請輸入帳號與密碼");
+        return;
+      }
+      try {
+        const fd = new FormData();
+        fd.append("username", u);
+        fd.append("password", p);
+        const res = await fetch(`${API_BASE_URL}/login`, { method: "POST", body: fd });
+        const data = await res.json();
+        if (!res.ok) {
+          showToast(data.detail || "登入失敗");
+          return;
+        }
+        saveRemembered(document.getElementById("remember-checkbox").checked, u, p);
+        applySessionInfo(data);
+        document.getElementById("auth-screen").classList.add("hidden");
+        document.getElementById("main-screen").classList.remove("hidden");
+        switchTab(0);
+      } catch (err) {
+        showToast(`無法連線到後端：${err.message}`);
+      }
+    }
+
+    async function handleRegister() {
+      const u = document.getElementById("auth-username").value.trim();
+      const p = document.getElementById("auth-password").value.trim();
+      const nick = document.getElementById("auth-nickname").value.trim();
+      if (!u || !p) {
+        showToast("請輸入帳號與密碼");
+        return;
+      }
+      try {
+        const fd = new FormData();
+        fd.append("username", u);
+        fd.append("password", p);
+        fd.append("nickname", nick);
+        const res = await fetch(`${API_BASE_URL}/register`, { method: "POST", body: fd });
+        const data = await res.json();
+        if (!res.ok) {
+          showToast(data.detail || "註冊失敗");
+          return;
+        }
+        document.getElementById("auth-password").value = "";
+        document.getElementById("auth-nickname").value = "";
+        switchAuthMode("login");
+        showToast(`註冊成功（分享碼：${data.share_code}），請重新輸入帳密登入！`);
+      } catch (err) {
+        showToast(`無法連線到後端：${err.message}`);
+      }
+    }
+
+    async function handleResetPassword() {
+      const u = document.getElementById("auth-username").value.trim();
+      const np = document.getElementById("auth-new-password").value.trim();
+      if (!u || !np) {
+        showToast("請輸入帳號與新密碼");
+        return;
+      }
+      try {
+        const fd = new FormData();
+        fd.append("username", u);
+        fd.append("new_password", np);
+        const res = await fetch(`${API_BASE_URL}/reset_password`, { method: "POST", body: fd });
+        const data = await res.json();
+        if (!res.ok) {
+          showToast(data.detail || "重設密碼失敗");
+          return;
+        }
+        document.getElementById("auth-new-password").value = "";
+        document.getElementById("auth-password").value = "";
+        switchAuthMode("login");
+        showToast("密碼已重設完成，請使用新密碼登入！");
+      } catch (err) {
+        showToast(`無法連線到後端：${err.message}`);
+      }
+    }
+
+    function handleLogout() {
+      session.username = "";
+      document.getElementById("main-screen").classList.add("hidden");
+      document.getElementById("auth-screen").classList.remove("hidden");
+      loadRemembered();
+    }
+
+    function setActiveTabView(idx) {
+      document.getElementById("tab-canvas").classList.toggle("hidden", idx !== 0);
+      document.getElementById("tab-history").classList.toggle("hidden", idx !== 1);
+      document.getElementById("tab-partner").classList.toggle("hidden", idx !== 2);
+      for (let i = 0; i < 3; i++) {
+        document.getElementById(`nav-${i}`).classList.toggle("inactive", i !== idx);
+      }
+    }
+
+    function switchTab(idx) {
+      setActiveTabView(idx);
+      if (idx === 0) {
+        resetBlankCanvas();
+      } else if (idx === 1) {
+        loadHistoryTab();
+      } else if (idx === 2) {
+        loadPartnerTab();
+      }
+    }
+
+    async function loadHistoryTab() {
+      const grid = document.getElementById("history-grid");
+      grid.innerHTML = "<div style='color:#D8B4FE;font-size:12px;'>載入中...</div>";
+      try {
+        const res = await fetch(`${API_BASE_URL}/my_history/${encodeURIComponent(session.username)}`);
+        const data = await res.json();
+        const items = data.history || [];
+        document.getElementById("history-title").textContent =
+          `${session.nickname} 的歷史畫布（${items.length}/100 張，點擊可繼續繪畫）`;
+
+        if (!items.length) {
+          grid.innerHTML = "<div style='grid-column:span 2;color:#D8B4FE;font-size:13px;'>目前還沒有歷史畫布，快去空白畫布畫一張並按「更新」吧！</div>";
+          return;
+        }
+
+        const frag = document.createDocumentFragment();
+        items.forEach((item, idx) => {
+          const card = document.createElement("div");
+          card.className = "history-card";
+          card.innerHTML = `
+            <img src="${item.url}" alt="歷史畫布" />
+            <div style="font-size:11px;font-weight:700;color:#6A1B9A;">#${idx + 1} 點擊繼續畫</div>
+            <div style="font-size:10px;color:#444;">${item.created_at}</div>
+          `;
+          card.onclick = async () => {
+            const ok = await loadImageUrlToCanvas(item.url, `歷史 ${item.created_at}`);
+            if (ok) setActiveTabView(0);
+          };
+          frag.appendChild(card);
+        });
+        grid.innerHTML = "";
+        grid.appendChild(frag);
+      } catch (err) {
+        grid.innerHTML = `<div style='grid-column:span 2;color:#F87171;font-size:12px;'>載入失敗：${err.message}</div>`;
+      }
+    }
+
+    async function loadPartnerTab() {
+      document.getElementById("my-nickname-input").value = session.nickname || "";
+      try {
+        const res = await fetch(`${API_BASE_URL}/partner_latest/${encodeURIComponent(session.username)}`);
+        const data = await res.json();
+        session.partner = data.partner || "";
+        session.partnerNickname = data.partner_nickname || "";
+        session.partnerShareCode = data.partner_share_code || "";
+        session.pairedList = data.paired_list || [];
+        session.latestPartnerImage = data.latest || null;
+      } catch (_) {}
+
+      const ddRow = document.getElementById("paired-dropdown-row");
+      const selectEl = document.getElementById("paired-select");
+      if (session.pairedList.length > 0) {
+        isLoadingPairedSelect = true;
+        ddRow.classList.remove("hidden");
+        const frag = document.createDocumentFragment();
+        session.pairedList.forEach((entry) => {
+          const opt = document.createElement("option");
+          opt.value = entry.share_code;
+          opt.textContent = `${entry.nickname} (${entry.share_code})`;
+          if (entry.share_code === session.partnerShareCode) opt.selected = true;
+          frag.appendChild(opt);
+        });
+        selectEl.innerHTML = "";
+        selectEl.appendChild(frag);
+        isLoadingPairedSelect = false;
+      } else {
+        ddRow.classList.add("hidden");
+      }
+
+      document.getElementById("friend-nickname-input").value = session.partner ? session.partnerNickname : "";
+
+      const preview = document.getElementById("partner-preview");
+      const meta = document.getElementById("partner-meta");
+      const btnAdd = document.getElementById("btn-add-stroke");
+
+      if (!session.partner) {
+        preview.innerHTML = "尚未配對分享號碼<br/>請輸入對方的 6 位數分享碼進行配對";
+        meta.textContent = "";
+        btnAdd.classList.add("hidden");
+      } else if (!session.latestPartnerImage) {
+        const disp = session.partnerNickname || session.partner;
+        preview.innerHTML = `已配對：${disp}（${session.partnerShareCode}）<br/>對方目前尚未上傳最新畫布`;
+        meta.textContent = "";
+        btnAdd.classList.add("hidden");
+      } else {
+        const disp = session.partnerNickname || session.partner;
+        preview.innerHTML = `<img src="${session.latestPartnerImage.url}" alt="對方畫布" />`;
+        meta.textContent = `來自 ${disp}（${session.partnerShareCode}）｜${session.latestPartnerImage.created_at}`;
+        btnAdd.classList.remove("hidden");
+      }
+    }
+
+    async function saveMyNickname() {
+      const nick = document.getElementById("my-nickname-input").value.trim();
+      if (!nick) {
+        showToast("暱稱不可為空");
+        return;
+      }
+      try {
+        const fd = new FormData();
+        fd.append("username", session.username);
+        fd.append("nickname", nick);
+        const res = await fetch(`${API_BASE_URL}/update_nickname`, { method: "POST", body: fd });
+        const data = await res.json();
+        if (!res.ok) {
+          showToast(data.detail || "更新暱稱失敗");
+          return;
+        }
+        session.nickname = data.nickname;
+        showToast(`我的暱稱已更新為：${session.nickname}`);
+      } catch (err) {
+        showToast(`無法更新暱稱：${err.message}`);
+      }
+    }
+
+    async function pairByCode(rawCode) {
+      const code = (rawCode || "").trim().toUpperCase();
+      if (code.length !== 6) {
+        showToast("請輸入完整的 6 位數分享號碼");
+        return;
+      }
+      try {
+        const fd = new FormData();
+        fd.append("username", session.username);
+        fd.append("share_code", code);
+        const res = await fetch(`${API_BASE_URL}/pair_by_code`, { method: "POST", body: fd });
+        const data = await res.json();
+        if (!res.ok) {
+          showToast(data.detail || "配對失敗");
+          return;
+        }
+        document.getElementById("share-code-input").value = "";
+        showToast(`已配對「${data.partner_nickname || data.partner}」（${code}）`);
+        await loadPartnerTab();
+      } catch (err) {
+        showToast(`無法進行配對：${err.message}`);
+      }
+    }
+
+    function switchSelectedPartner() {
+      if (isLoadingPairedSelect) return;
+      const code = document.getElementById("paired-select").value;
+      if (!code || code === session.partnerShareCode) return;
+      pairByCode(code);
+    }
+
+    async function saveFriendNickname() {
+      if (!session.partner) {
+        showToast("請先配對一位分享對象，再設定對方暱稱");
+        return;
+      }
+      const fNick = document.getElementById("friend-nickname-input").value.trim();
+      try {
+        const fd = new FormData();
+        fd.append("username", session.username);
+        fd.append("target_username", session.partner);
+        fd.append("friend_nickname", fNick);
+        const res = await fetch(`${API_BASE_URL}/set_friend_nickname`, { method: "POST", body: fd });
+        const data = await res.json();
+        if (!res.ok) {
+          showToast(data.detail || "設定對方暱稱失敗");
+          return;
+        }
+        showToast(`已將對方暱稱設為：${data.display_nickname}`);
+        await loadPartnerTab();
+      } catch (err) {
+        showToast(`無法設定對方暱稱：${err.message}`);
+      }
+    }
+
+    async function addStrokeOnPartnerCanvas() {
+      const latest = session.latestPartnerImage;
+      if (!latest || !latest.url) {
+        showToast("目前沒有可接畫的對方畫布");
+        return;
+      }
+      const disp = session.partnerNickname || session.partner || "對方";
+      const ok = await loadImageUrlToCanvas(latest.url, `${disp} 的畫布`);
+      if (ok) setActiveTabView(0);
+    }
+
+    renderPaletteGroup(0);
+    updateBrushPreview();
+    resetBlankCanvas();
+    loadRemembered();
+  </script>
+</body>
+</html>
