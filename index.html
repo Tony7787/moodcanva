@@ -399,7 +399,7 @@
       <div class="card top-header">
         <div>
           <div>帳號：<strong id="header-username"></strong></div>
-          <div class="share-badge">我的終身分享碼：<span id="header-share-code"></span></div>
+          <div class="share-badge">我的分享碼：<span id="header-share-code"></span></div>
         </div>
         <button class="secondary" onclick="handleLogout()">登出</button>
       </div>
@@ -470,7 +470,7 @@
           </div>
 
           <div id="paired-dropdown-row" class="field-group hidden">
-            <label for="paired-select">已配對的分享對象（選擇後直接切換）</label>
+            <label for="paired-select">已配對的分享對象</label>
             <select id="paired-select" onchange="switchSelectedPartner()"></select>
           </div>
 
@@ -490,7 +490,7 @@
       </div>
 
       <div class="bottom-nav">
-        <button id="nav-0" onclick="switchTab(0)">空白畫布</button>
+        <button id="nav-0" onclick="switchTab(0)">畫布</button>
         <button id="nav-1" class="inactive" onclick="switchTab(1)">歷史畫布</button>
         <button id="nav-2" class="inactive" onclick="switchTab(2)">對方畫布</button>
       </div>
@@ -996,7 +996,7 @@
           `${session.nickname} 的歷史畫布（${items.length}/100 張，點擊可繼續繪畫）`;
 
         if (!items.length) {
-          grid.innerHTML = "<div style='grid-column:span 2;color:#D8B4FE;font-size:13px;'>目前還沒有歷史畫布，快去空白畫布畫一張並按「更新」吧！</div>";
+          grid.innerHTML = "<div style='grid-column:span 2;color:#D8B4FE;font-size:13px;'>目前還沒有歷史畫布，快去畫布畫一張並按「更新」吧！</div>";
           return;
         }
 
