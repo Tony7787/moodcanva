@@ -187,24 +187,64 @@
       margin-top: 10px;
       display: none;
       flex-direction: column;
-      gap: 8px;
+      gap: 10px;
     }
 
     .expanded-panel.open {
       display: flex;
     }
 
+    .palette-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      font-size: 11px;
+      color: #E0AAFF;
+    }
+
+    .page-tabs {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 6px;
+    }
+
+    .page-tabs button {
+      padding: 6px 8px;
+      font-size: 12px;
+      border-radius: 8px;
+    }
+
+    .page-tabs button.inactive {
+      background: var(--panel);
+      color: var(--text-soft);
+    }
+
     .palette-grid {
       display: grid;
-      grid-template-columns: repeat(16, 1fr);
-      gap: 3px;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 6px;
     }
 
     .swatch {
-      aspect-ratio: 1 / 1;
-      border-radius: 3px;
+      height: 40px;
+      border-radius: 8px;
       cursor: pointer;
-      border: 1px solid rgba(255, 255, 255, 0.15);
+      border: 2px solid rgba(255, 255, 255, 0.22);
+      transition: transform 0.08s ease, border-color 0.1s ease;
+    }
+
+    .swatch:hover {
+      border-color: #FFFFFF;
+    }
+
+    .swatch:active {
+      transform: scale(0.95);
+    }
+
+    .swatch.selected {
+      border-color: #FFFFFF;
+      box-shadow: 0 0 0 2px #E0AAFF;
     }
 
     .sliders-row {
@@ -399,7 +439,7 @@
       <div class="card top-header">
         <div>
           <div>帳號：<strong id="header-username"></strong></div>
-          <div class="share-badge">我的分享碼：<span id="header-share-code"></span></div>
+          <div class="share-badge">我的終身分享碼：<span id="header-share-code"></span></div>
         </div>
         <button class="secondary" onclick="handleLogout()">登出</button>
       </div>
@@ -413,15 +453,23 @@
             </div>
             <div style="display: flex; gap: 6px;">
               <button id="btn-eraser" class="secondary" onclick="toggleEraser()">橡皮擦</button>
-              <button id="btn-toggle-palette" onclick="togglePalettePanel()">512色/調整</button>
+              <button id="btn-toggle-palette" onclick="togglePalettePanel()">64色/調整</button>
             </div>
           </div>
 
           <div id="expanded-panel" class="expanded-panel">
-            <div id="palette-group-label" style="font-size: 11px; color: #E0AAFF;">
-              512色色階區：第 1 / 8 區（第 1～64 色）
+            <div class="palette-header">
+              <span id="palette-page-label">64色第 1 / 4 頁（第 1～16 色）</span>
+              <span>大色塊方便點選</span>
             </div>
-            <input id="palette-group-slider" type="range" min="0" max="7" step="1" value="0" oninput="onGroupSlider(this.value)" />
+
+            <div class="page-tabs">
+              <button id="ppage-0" onclick="selectPalettePage(0)">第1頁</button>
+              <button id="ppage-1" class="inactive" onclick="selectPalettePage(1)">第2頁</button>
+              <button id="ppage-2" class="inactive" onclick="selectPalettePage(2)">第3頁</button>
+              <button id="ppage-3" class="inactive" onclick="selectPalettePage(3)">第4頁</button>
+            </div>
+
             <div id="palette-grid" class="palette-grid"></div>
 
             <div class="sliders-row">
@@ -470,7 +518,7 @@
           </div>
 
           <div id="paired-dropdown-row" class="field-group hidden">
-            <label for="paired-select">已配對的分享對象</label>
+            <label for="paired-select">已配對的分享對象（選擇後直接切換）</label>
             <select id="paired-select" onchange="switchSelectedPartner()"></select>
           </div>
 
@@ -490,7 +538,7 @@
       </div>
 
       <div class="bottom-nav">
-        <button id="nav-0" onclick="switchTab(0)">畫布</button>
+        <button id="nav-0" onclick="switchTab(0)">空白畫布</button>
         <button id="nav-1" class="inactive" onclick="switchTab(1)">歷史畫布</button>
         <button id="nav-2" class="inactive" onclick="switchTab(2)">對方畫布</button>
       </div>
@@ -502,13 +550,13 @@
     const REMEMBER_KEY = "moodcanvas_remember_v1";
     const CANVAS_SIZE = 340;
 
-    const PALETTE_512 = (() => {
-      const levels = [0, 36, 73, 109, 146, 182, 219, 255];
-      const list = new Array(512);
+    const PALETTE_64 = (() => {
+      const levels = [0, 85, 170, 255];
+      const list = new Array(64);
       let idx = 0;
-      for (let r = 0; r < 8; r++) {
-        for (let g = 0; g < 8; g++) {
-          for (let b = 0; b < 8; b++) {
+      for (let r = 0; r < 4; r++) {
+        for (let g = 0; g < 4; g++) {
+          for (let b = 0; b < 4; b++) {
             list[idx++] =
               "#" +
               levels[r].toString(16).padStart(2, "0").toUpperCase() +
@@ -554,10 +602,11 @@
     const toastEl = document.getElementById("toast");
     const colorPreviewEl = document.getElementById("color-preview");
     const colorInfoEl = document.getElementById("color-info");
-    const paletteGroupLabelEl = document.getElementById("palette-group-label");
+    const palettePageLabelEl = document.getElementById("palette-page-label");
     const paletteGridEl = document.getElementById("palette-grid");
 
     let currentColor = "#000000";
+    let currentPage = 0;
     let currentWidth = 4;
     let currentOpacity = 1.0;
     let isEraser = false;
@@ -587,35 +636,45 @@
       }
     }
 
-    const swatches = [];
-    for (let i = 0; i < 64; i++) {
+    const pageSwatches = [];
+    for (let i = 0; i < 16; i++) {
       const sw = document.createElement("div");
       sw.className = "swatch";
       sw.onclick = () => {
         currentColor = sw.dataset.hex;
         isEraser = false;
+        syncSelectedSwatch();
         updateBrushPreview();
       };
-      swatches.push(sw);
+      pageSwatches.push(sw);
       paletteGridEl.appendChild(sw);
     }
 
-    function renderPaletteGroup(groupIdx) {
-      const idx = Math.max(0, Math.min(7, Number(groupIdx) || 0));
-      const start = idx * 64;
-      const end = start + 64;
-      paletteGroupLabelEl.textContent =
-        `512色色階區：第 ${idx + 1} / 8 區（第 ${start + 1}～${end} 色）`;
-
-      for (let i = 0; i < 64; i++) {
-        const hex = PALETTE_512[start + i];
-        swatches[i].dataset.hex = hex;
-        swatches[i].style.background = hex;
+    function syncSelectedSwatch() {
+      for (const sw of pageSwatches) {
+        sw.classList.toggle("selected", !isEraser && sw.dataset.hex === currentColor);
       }
     }
 
-    function onGroupSlider(val) {
-      renderPaletteGroup(val);
+    function selectPalettePage(pageIdx) {
+      currentPage = Math.max(0, Math.min(3, Number(pageIdx) || 0));
+      const start = currentPage * 16;
+      const end = start + 16;
+      palettePageLabelEl.textContent =
+        `64色第 ${currentPage + 1} / 4 頁（第 ${start + 1}～${end} 色）`;
+
+      for (let i = 0; i < 4; i++) {
+        document.getElementById(`ppage-${i}`).classList.toggle("inactive", i !== currentPage);
+      }
+
+      for (let i = 0; i < 16; i++) {
+        const hex = PALETTE_64[start + i];
+        const sw = pageSwatches[i];
+        sw.dataset.hex = hex;
+        sw.style.background = hex;
+        sw.title = hex;
+      }
+      syncSelectedSwatch();
     }
 
     function onWidthSlider(val) {
@@ -632,6 +691,7 @@
 
     function toggleEraser() {
       isEraser = !isEraser;
+      syncSelectedSwatch();
       updateBrushPreview();
     }
 
@@ -639,7 +699,7 @@
       const panel = document.getElementById("expanded-panel");
       const btn = document.getElementById("btn-toggle-palette");
       const open = panel.classList.toggle("open");
-      btn.textContent = open ? "收合色盤" : "512色/調整";
+      btn.textContent = open ? "收合色盤" : "64色/調整";
     }
 
     function clearActiveLayer() {
@@ -996,7 +1056,7 @@
           `${session.nickname} 的歷史畫布（${items.length}/100 張，點擊可繼續繪畫）`;
 
         if (!items.length) {
-          grid.innerHTML = "<div style='grid-column:span 2;color:#D8B4FE;font-size:13px;'>目前還沒有歷史畫布，快去畫布畫一張並按「更新」吧！</div>";
+          grid.innerHTML = "<div style='grid-column:span 2;color:#D8B4FE;font-size:13px;'>目前還沒有歷史畫布，快去空白畫布畫一張並按「更新」吧！</div>";
           return;
         }
 
@@ -1166,7 +1226,7 @@
       if (ok) setActiveTabView(0);
     }
 
-    renderPaletteGroup(0);
+    selectPalettePage(0);
     updateBrushPreview();
     resetBlankCanvas();
     loadRemembered();
