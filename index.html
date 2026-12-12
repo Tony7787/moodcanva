@@ -1,6 +1,12 @@
 <!DOCTYPE html>
 <html lang="zh-Hant">
 <head>
+  <link rel="manifest" href="./manifest.json" />
+  <meta name="theme-color" content="#9D4EDD" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="抒發畫布" />
+  <link rel="apple-touch-icon" href="./icon-192.png" />
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>抒發畫布 Mood Canvas</title>
@@ -361,6 +367,85 @@
       color: var(--text);
     }
 
+    /* 三點轉圈圈連線中動圖 */
+    .loading-overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(16, 9, 26, 0.68);
+      backdrop-filter: blur(3px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      z-index: 1000;
+      padding: 16px;
+    }
+
+    .loading-overlay.active {
+      display: flex;
+    }
+
+    .loading-box {
+      background: var(--surface);
+      border: 1px solid rgba(224, 170, 255, 0.28);
+      border-radius: 16px;
+      padding: 20px 26px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 12px;
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5);
+    }
+
+    .orbit-dots {
+      position: relative;
+      width: 44px;
+      height: 44px;
+      animation: orbit-spin 1.1s linear infinite;
+    }
+
+    .orbit-dot {
+      position: absolute;
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: #E0AAFF;
+      box-shadow: 0 0 8px rgba(224, 170, 255, 0.75);
+      top: 50%;
+      left: 50%;
+      margin: -5px 0 0 -5px;
+    }
+
+    .orbit-dot:nth-child(1) {
+      transform: rotate(0deg) translate(16px);
+      opacity: 1;
+    }
+
+    .orbit-dot:nth-child(2) {
+      transform: rotate(120deg) translate(16px);
+      opacity: 0.7;
+    }
+
+    .orbit-dot:nth-child(3) {
+      transform: rotate(240deg) translate(16px);
+      opacity: 0.4;
+    }
+
+    @keyframes orbit-spin {
+      from {
+        transform: rotate(0deg);
+      }
+      to {
+        transform: rotate(360deg);
+      }
+    }
+
+    .loading-text {
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--text);
+      letter-spacing: 0.5px;
+    }
+
     .toast {
       position: fixed;
       top: 16px;
@@ -372,7 +457,7 @@
       border-radius: 10px;
       font-size: 13px;
       font-weight: 600;
-      z-index: 999;
+      z-index: 1001;
       display: none;
       box-shadow: 0 6px 20px rgba(0, 0, 0, 0.4);
       max-width: 90vw;
@@ -385,6 +470,17 @@
   </style>
 </head>
 <body>
+  <div id="loading-overlay" class="loading-overlay" aria-live="polite">
+    <div class="loading-box">
+      <div class="orbit-dots" aria-hidden="true">
+        <span class="orbit-dot"></span>
+        <span class="orbit-dot"></span>
+        <span class="orbit-dot"></span>
+      </div>
+      <div id="loading-text" class="loading-text">正在連線中</div>
+    </div>
+  </div>
+
   <div id="toast" class="toast"></div>
 
   <div class="app-shell">
@@ -439,7 +535,7 @@
       <div class="card top-header">
         <div>
           <div>帳號：<strong id="header-username"></strong></div>
-          <div class="share-badge">我的分享碼：<span id="header-share-code"></span></div>
+          <div class="share-badge">我的終身分享碼：<span id="header-share-code"></span></div>
         </div>
         <button class="secondary" onclick="handleLogout()">登出</button>
       </div>
@@ -599,6 +695,8 @@
     const drawCanvas = document.getElementById("draw-canvas");
     const drawCtx = drawCanvas.getContext("2d");
 
+    const loadingOverlayEl = document.getElementById("loading-overlay");
+    const loadingTextEl = document.getElementById("loading-text");
     const toastEl = document.getElementById("toast");
     const colorPreviewEl = document.getElementById("color-preview");
     const colorInfoEl = document.getElementById("color-info");
@@ -616,6 +714,20 @@
     let strokes = [];
     let undoSnapshots = [];
     let isLoadingPairedSelect = false;
+    let loadingDepth = 0;
+
+    function setConnecting(active, text = "正在連線中") {
+      if (active) {
+        loadingDepth += 1;
+        loadingTextEl.textContent = text;
+        loadingOverlayEl.classList.add("active");
+      } else {
+        loadingDepth = Math.max(0, loadingDepth - 1);
+        if (loadingDepth === 0) {
+          loadingOverlayEl.classList.remove("active");
+        }
+      }
+    }
 
     function showToast(msg) {
       toastEl.textContent = msg;
@@ -806,6 +918,7 @@
     drawCanvas.addEventListener("pointercancel", commitStrokeToBase);
 
     async function loadImageUrlToCanvas(url, label) {
+      setConnecting(true, "正在連線中");
       try {
         if (!url) {
           showToast("找不到可載入的畫布圖片網址");
@@ -845,6 +958,8 @@
       } catch (err) {
         showToast(`載入畫布失敗：${err.message}`);
         return false;
+      } finally {
+        setConnecting(false);
       }
     }
 
@@ -863,6 +978,7 @@
         showToast("畫布還是空白的，先畫點什麼再按更新吧！");
         return;
       }
+      setConnecting(true, "正在連線中");
       try {
         const blob = await exportMergedCanvasToBlob();
         const fd = new FormData();
@@ -881,6 +997,8 @@
         showToast(`已更新並存入雲端歷史畫布（${data.total_history}/100 張）！`);
       } catch (err) {
         showToast(`連線後端失敗：${err.message}`);
+      } finally {
+        setConnecting(false);
       }
     }
 
@@ -944,6 +1062,7 @@
         showToast("請輸入帳號與密碼");
         return;
       }
+      setConnecting(true, "正在連線中");
       try {
         const fd = new FormData();
         fd.append("username", u);
@@ -961,6 +1080,8 @@
         switchTab(0);
       } catch (err) {
         showToast(`無法連線到後端：${err.message}`);
+      } finally {
+        setConnecting(false);
       }
     }
 
@@ -972,6 +1093,7 @@
         showToast("請輸入帳號與密碼");
         return;
       }
+      setConnecting(true, "正在連線中");
       try {
         const fd = new FormData();
         fd.append("username", u);
@@ -989,6 +1111,8 @@
         showToast(`註冊成功（分享碼：${data.share_code}），請重新輸入帳密登入！`);
       } catch (err) {
         showToast(`無法連線到後端：${err.message}`);
+      } finally {
+        setConnecting(false);
       }
     }
 
@@ -999,6 +1123,7 @@
         showToast("請輸入帳號與新密碼");
         return;
       }
+      setConnecting(true, "正在連線中");
       try {
         const fd = new FormData();
         fd.append("username", u);
@@ -1015,6 +1140,8 @@
         showToast("密碼已重設完成，請使用新密碼登入！");
       } catch (err) {
         showToast(`無法連線到後端：${err.message}`);
+      } finally {
+        setConnecting(false);
       }
     }
 
@@ -1048,6 +1175,7 @@
     async function loadHistoryTab() {
       const grid = document.getElementById("history-grid");
       grid.innerHTML = "<div style='color:#D8B4FE;font-size:12px;'>載入中...</div>";
+      setConnecting(true, "正在連線中");
       try {
         const res = await fetch(`${API_BASE_URL}/my_history/${encodeURIComponent(session.username)}`);
         const data = await res.json();
@@ -1079,11 +1207,14 @@
         grid.appendChild(frag);
       } catch (err) {
         grid.innerHTML = `<div style='grid-column:span 2;color:#F87171;font-size:12px;'>載入失敗：${err.message}</div>`;
+      } finally {
+        setConnecting(false);
       }
     }
 
     async function loadPartnerTab() {
       document.getElementById("my-nickname-input").value = session.nickname || "";
+      setConnecting(true, "正在連線中");
       try {
         const res = await fetch(`${API_BASE_URL}/partner_latest/${encodeURIComponent(session.username)}`);
         const data = await res.json();
@@ -1092,7 +1223,9 @@
         session.partnerShareCode = data.partner_share_code || "";
         session.pairedList = data.paired_list || [];
         session.latestPartnerImage = data.latest || null;
-      } catch (_) {}
+      } catch (_) {} finally {
+        setConnecting(false);
+      }
 
       const ddRow = document.getElementById("paired-dropdown-row");
       const selectEl = document.getElementById("paired-select");
@@ -1143,6 +1276,7 @@
         showToast("暱稱不可為空");
         return;
       }
+      setConnecting(true, "正在連線中");
       try {
         const fd = new FormData();
         fd.append("username", session.username);
@@ -1157,6 +1291,8 @@
         showToast(`我的暱稱已更新為：${session.nickname}`);
       } catch (err) {
         showToast(`無法更新暱稱：${err.message}`);
+      } finally {
+        setConnecting(false);
       }
     }
 
@@ -1166,6 +1302,7 @@
         showToast("請輸入完整的 6 位數分享號碼");
         return;
       }
+      setConnecting(true, "正在連線中");
       try {
         const fd = new FormData();
         fd.append("username", session.username);
@@ -1181,6 +1318,8 @@
         await loadPartnerTab();
       } catch (err) {
         showToast(`無法進行配對：${err.message}`);
+      } finally {
+        setConnecting(false);
       }
     }
 
@@ -1197,6 +1336,7 @@
         return;
       }
       const fNick = document.getElementById("friend-nickname-input").value.trim();
+      setConnecting(true, "正在連線中");
       try {
         const fd = new FormData();
         fd.append("username", session.username);
@@ -1212,6 +1352,8 @@
         await loadPartnerTab();
       } catch (err) {
         showToast(`無法設定對方暱稱：${err.message}`);
+      } finally {
+        setConnecting(false);
       }
     }
 
