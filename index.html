@@ -1043,7 +1043,7 @@
         session.pairedList.forEach((entry) => {
           const opt = document.createElement("option");
           opt.value = entry.share_code;
-          opt.textContent = `${entry.nickname} (${entry.share_code})`;
+          opt.textContent = entry.nickname;
           if (entry.share_code === session.partnerShareCode) opt.selected = true;
           frag.appendChild(opt);
         });
