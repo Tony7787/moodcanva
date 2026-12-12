@@ -28,7 +28,7 @@ app.add_middleware(
 
 MAX_HISTORY = 100
 SHARE_CODE_CHARS = string.ascii_uppercase + string.digits
-SUPABASE_BUCKET = os.getenv("SUPABASE_BUCKET", "Tony7787's moodcanva")
+SUPABASE_BUCKET = os.getenv("SUPABASE_BUCKET", "canvas-images")
 
 _supabase_client: Optional[Client] = None
 
