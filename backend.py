@@ -11,12 +11,10 @@ from supabase import Client, create_client
 
 app = FastAPI(title="抒發畫布雲端後端伺服器")
 
-# 設定 CORS，讓未來的 HTML5 前端網頁可跨網域呼叫 API
 raw_origins = os.getenv("ALLOWED_ORIGINS", "*").strip()
-if raw_origins == "*" or not raw_origins:
-    allow_origins = ["*"]
-else:
-    allow_origins = [o.strip() for o in raw_origins.split(",") if o.strip()]
+allow_origins = ["*"] if (not raw_origins or raw_origins == "*") else [
+    o.strip() for o in raw_origins.split(",") if o.strip()
+]
 
 app.add_middleware(
     CORSMiddleware,
@@ -34,7 +32,6 @@ _supabase_client: Optional[Client] = None
 
 
 def get_supabase() -> Client:
-    """延遲初始化 Supabase Client，確保 Render 環境變數已載入"""
     global _supabase_client
     if _supabase_client is None:
         url = os.getenv("SUPABASE_URL", "").strip()
@@ -49,24 +46,20 @@ def get_supabase() -> Client:
 
 
 def hash_password(password: str, salt: Optional[str] = None) -> dict:
-    """使用加鹽 PBKDF2 雜湊密碼"""
-    if salt is None:
-        salt = secrets.token_hex(8)
+    actual_salt = salt if salt is not None else secrets.token_hex(8)
     digest = hashlib.pbkdf2_hmac(
         "sha256",
         password.encode("utf-8"),
-        salt.encode("utf-8"),
+        actual_salt.encode("utf-8"),
         100_000,
     ).hex()
-    return {"salt": salt, "hash": digest}
+    return {"salt": actual_salt, "hash": digest}
 
 
 def verify_password(password: str, salt: str, expected_hash: str) -> bool:
-    """驗證輸入密碼是否與資料庫儲存的雜湊相符"""
     if not salt or not expected_hash:
         return False
-    computed = hash_password(password, salt)
-    return computed["hash"] == expected_hash
+    return hash_password(password, salt)["hash"] == expected_hash
 
 
 def get_user_row(sb: Client, username: str) -> Optional[dict]:
@@ -77,26 +70,33 @@ def get_user_row(sb: Client, username: str) -> Optional[dict]:
         .limit(1)
         .execute()
     )
-    rows = res.data or []
-    return rows[0] if rows else None
+    return res.data[0] if res.data else None
 
 
-def share_code_exists(sb: Client, code: str) -> bool:
+def get_users_map(sb: Client, usernames: List[str]) -> Dict[str, dict]:
+    unique_names = list(dict.fromkeys([u for u in usernames if u]))
+    if not unique_names:
+        return {}
     res = (
         sb.table("users")
-        .select("username")
-        .eq("share_code", code)
-        .limit(1)
+        .select("username, nickname, share_code")
+        .in_("username", unique_names)
         .execute()
     )
-    return bool(res.data)
+    return {row["username"]: row for row in (res.data or [])}
 
 
 def generate_unique_share_code(sb: Client) -> str:
-    """產生全系統唯一且終身綁定的 6 位數英數混雜分享碼"""
     while True:
         code = "".join(secrets.choice(SHARE_CODE_CHARS) for _ in range(6))
-        if not share_code_exists(sb, code):
+        res = (
+            sb.table("users")
+            .select("username")
+            .eq("share_code", code)
+            .limit(1)
+            .execute()
+        )
+        if not res.data:
             return code
 
 
@@ -107,76 +107,29 @@ def get_friend_nicknames_map(sb: Client, viewer_username: str) -> Dict[str, str]
         .eq("username", viewer_username)
         .execute()
     )
-    mapping: Dict[str, str] = {}
-    for r in res.data or []:
-        t_user = r.get("target_username")
-        f_nick = (r.get("friend_nickname") or "").strip()
-        if t_user and f_nick:
-            mapping[t_user] = f_nick
-    return mapping
+    return {
+        row["target_username"]: row["friend_nickname"].strip()
+        for row in (res.data or [])
+        if row.get("target_username") and (row.get("friend_nickname") or "").strip()
+    }
 
 
 def resolve_display_name(
-    viewer_username: str,
     target_username: str,
     target_row: dict,
     custom_map: Dict[str, str],
 ) -> str:
-    """顯示名稱優先順序：自訂朋友暱稱 > 對方自己的暱稱 > 對方帳號名"""
-    if target_username in custom_map and custom_map[target_username].strip():
-        return custom_map[target_username].strip()
+    custom = custom_map.get(target_username)
+    if custom:
+        return custom
     own_nick = (target_row.get("nickname") or "").strip()
     return own_nick or target_username
 
 
-def get_paired_list_cloud(sb: Client, username: str, current_partner: Optional[str]) -> List[dict]:
-    """取得曾配對過的對象清單（套用自訂朋友暱稱）"""
-    hist_res = (
-        sb.table("paired_history")
-        .select("target_username, id")
-        .eq("username", username)
-        .order("id", desc=False)
-        .execute()
-    )
-    raw_targets = [r["target_username"] for r in (hist_res.data or []) if r.get("target_username")]
-
-    ordered_targets: List[str] = []
-    if current_partner and current_partner != username:
-        ordered_targets.append(current_partner)
-    for t in raw_targets:
-        if t != username and t not in ordered_targets:
-            ordered_targets.append(t)
-
-    if not ordered_targets:
-        return []
-
-    users_res = (
-        sb.table("users")
-        .select("username, nickname, share_code")
-        .in_("username", ordered_targets)
-        .execute()
-    )
-    users_map = {u["username"]: u for u in (users_res.data or [])}
-    custom_map = get_friend_nicknames_map(sb, username)
-
-    result = []
-    for t in ordered_targets:
-        t_row = users_map.get(t)
-        if not t_row:
-            continue
-        result.append({
-            "username": t,
-            "nickname": resolve_display_name(username, t, t_row, custom_map),
-            "share_code": t_row.get("share_code") or "",
-        })
-    return result
-
-
-def build_session_payload(sb: Client, username: str) -> dict:
-    user_row = get_user_row(sb, username)
-    if not user_row:
-        raise HTTPException(status_code=404, detail="帳號不存在")
-
+def build_paired_list_and_partner(
+    sb: Client, username: str
+) -> tuple[Optional[str], Optional[dict], Dict[str, str], List[dict]]:
+    """單次批次組裝目前配對對象、自訂暱稱表與已配對清單"""
     pair_res = (
         sb.table("partner_pairings")
         .select("partner_username")
@@ -186,23 +139,63 @@ def build_session_payload(sb: Client, username: str) -> dict:
     )
     partner_name = pair_res.data[0]["partner_username"] if pair_res.data else None
 
+    hist_res = (
+        sb.table("paired_history")
+        .select("target_username")
+        .eq("username", username)
+        .order("id", desc=False)
+        .execute()
+    )
+
+    ordered_targets: List[str] = []
+    if partner_name and partner_name != username:
+        ordered_targets.append(partner_name)
+    for row in hist_res.data or []:
+        t = row.get("target_username")
+        if t and t != username and t not in ordered_targets:
+            ordered_targets.append(t)
+
+    users_map = get_users_map(sb, ordered_targets)
+    custom_map = get_friend_nicknames_map(sb, username)
+
+    paired_list = []
+    for t in ordered_targets:
+        t_row = users_map.get(t)
+        if t_row:
+            paired_list.append({
+                "username": t,
+                "nickname": resolve_display_name(t, t_row, custom_map),
+                "share_code": t_row.get("share_code") or "",
+            })
+
+    partner_row = users_map.get(partner_name) if partner_name else None
+    if partner_name and not partner_row:
+        partner_row = get_user_row(sb, partner_name)
+
+    return partner_name, partner_row, custom_map, paired_list
+
+
+def build_session_payload(sb: Client, username: str, user_row: Optional[dict] = None) -> dict:
+    active_user_row = user_row or get_user_row(sb, username)
+    if not active_user_row:
+        raise HTTPException(status_code=404, detail="帳號不存在")
+
+    partner_name, partner_row, custom_map, paired_list = build_paired_list_and_partner(sb, username)
+
     partner_nickname = None
     partner_share_code = None
-    if partner_name:
-        p_row = get_user_row(sb, partner_name)
-        if p_row:
-            custom_map = get_friend_nicknames_map(sb, username)
-            partner_nickname = resolve_display_name(username, partner_name, p_row, custom_map)
-            partner_share_code = p_row.get("share_code")
+    if partner_name and partner_row:
+        partner_nickname = resolve_display_name(partner_name, partner_row, custom_map)
+        partner_share_code = partner_row.get("share_code")
 
     return {
         "username": username,
-        "nickname": user_row.get("nickname") or username,
-        "share_code": user_row.get("share_code"),
+        "nickname": active_user_row.get("nickname") or username,
+        "share_code": active_user_row.get("share_code"),
         "partner": partner_name,
         "partner_nickname": partner_nickname,
         "partner_share_code": partner_share_code,
-        "paired_list": get_paired_list_cloud(sb, username, partner_name),
+        "paired_list": paired_list,
     }
 
 
@@ -217,7 +210,6 @@ def register(
     password: str = Form(...),
     nickname: str = Form(""),
 ):
-    """註冊新帳號：檢查帳號重複，建立帳密雜湊、暱稱與終身 6 位數分享碼"""
     clean_user = username.strip()
     clean_pwd = password.strip()
     clean_nick = (nickname or "").strip() or clean_user
@@ -231,16 +223,16 @@ def register(
 
     pwd_info = hash_password(clean_pwd)
     share_code = generate_unique_share_code(sb)
-
-    sb.table("users").insert({
+    new_row = {
         "username": clean_user,
         "password_salt": pwd_info["salt"],
         "password_hash": pwd_info["hash"],
         "nickname": clean_nick,
         "share_code": share_code,
-    }).execute()
+    }
+    sb.table("users").insert(new_row).execute()
 
-    payload = build_session_payload(sb, clean_user)
+    payload = build_session_payload(sb, clean_user, user_row=new_row)
     payload["status"] = "success"
     payload["message"] = "註冊成功"
     return payload
@@ -248,7 +240,6 @@ def register(
 
 @app.post("/login")
 def login(username: str = Form(...), password: str = Form(...)):
-    """登入驗證：檢查帳號是否存在與密碼是否正確"""
     clean_user = username.strip()
     clean_pwd = password.strip()
 
@@ -267,14 +258,13 @@ def login(username: str = Form(...), password: str = Form(...)):
     ):
         raise HTTPException(status_code=401, detail="密碼錯誤")
 
-    payload = build_session_payload(sb, clean_user)
+    payload = build_session_payload(sb, clean_user, user_row=user_row)
     payload["status"] = "success"
     return payload
 
 
 @app.post("/reset_password")
 def reset_password(username: str = Form(...), new_password: str = Form(...)):
-    """忘記密碼重設"""
     clean_user = username.strip()
     clean_pwd = new_password.strip()
 
@@ -300,7 +290,6 @@ def reset_password(username: str = Form(...), new_password: str = Form(...)):
 
 @app.post("/update_nickname")
 def update_nickname(username: str = Form(...), nickname: str = Form(...)):
-    """更新自己在別人畫面中顯示的暱稱"""
     clean_user = username.strip()
     clean_nick = nickname.strip()
 
@@ -326,17 +315,19 @@ def set_friend_nickname(
     target_username: str = Form(...),
     friend_nickname: str = Form(...),
 ):
-    """為指定對象設定自己在畫面中看到的「對方暱稱」"""
     clean_user = username.strip()
     clean_target = target_username.strip()
     clean_nick = friend_nickname.strip()
 
-    sb = get_supabase()
-    if get_user_row(sb, clean_user) is None:
-        raise HTTPException(status_code=404, detail="目前帳號不存在")
+    if not clean_target:
+        raise HTTPException(status_code=404, detail="尚未指定有效的對象帳號")
 
-    target_row = get_user_row(sb, clean_target)
-    if not clean_target or target_row is None:
+    sb = get_supabase()
+    users_map = get_users_map(sb, [clean_user, clean_target])
+    if clean_user not in users_map:
+        raise HTTPException(status_code=404, detail="目前帳號不存在")
+    target_row = users_map.get(clean_target)
+    if target_row is None:
         raise HTTPException(status_code=404, detail="尚未指定有效的對象帳號")
 
     if clean_nick:
@@ -354,22 +345,21 @@ def set_friend_nickname(
     return {
         "status": "success",
         "target_username": clean_target,
-        "display_nickname": resolve_display_name(clean_user, clean_target, target_row, custom_map),
+        "display_nickname": resolve_display_name(clean_target, target_row, custom_map),
     }
 
 
 @app.post("/pair_by_code")
 def pair_by_code(username: str = Form(...), share_code: str = Form(...)):
-    """透過 6 位數分享號碼配對，並寫入已配對清單"""
     clean_user = username.strip()
     clean_code = share_code.strip().upper()
+
+    if len(clean_code) != 6:
+        raise HTTPException(status_code=404, detail="查無此 6 位數分享號碼，請確認是否輸入正確")
 
     sb = get_supabase()
     if get_user_row(sb, clean_user) is None:
         raise HTTPException(status_code=404, detail="目前帳號不存在")
-
-    if len(clean_code) != 6:
-        raise HTTPException(status_code=404, detail="查無此 6 位數分享號碼，請確認是否輸入正確")
 
     code_res = (
         sb.table("users")
@@ -399,19 +389,18 @@ def pair_by_code(username: str = Form(...), share_code: str = Form(...)):
         on_conflict="username,target_username",
     ).execute()
 
-    custom_map = get_friend_nicknames_map(sb, clean_user)
+    _, _, custom_map, paired_list = build_paired_list_and_partner(sb, clean_user)
     return {
         "status": "success",
         "partner": target_user,
-        "partner_nickname": resolve_display_name(clean_user, target_user, target_row, custom_map),
+        "partner_nickname": resolve_display_name(target_user, target_row, custom_map),
         "partner_share_code": clean_code,
-        "paired_list": get_paired_list_cloud(sb, clean_user, target_user),
+        "paired_list": paired_list,
     }
 
 
 @app.post("/upload_canvas")
 async def upload_canvas(username: str = Form(...), file: UploadFile = File(...)):
-    """上傳 PNG 至 Supabase Storage 並寫入歷史紀錄（超過 100 張自動刪除最舊的）"""
     clean_user = username.strip()
     sb = get_supabase()
     if get_user_row(sb, clean_user) is None:
@@ -450,29 +439,33 @@ async def upload_canvas(username: str = Form(...), file: UploadFile = File(...))
         .execute()
     )
     all_rows = all_rows_res.data or []
+    overflow = len(all_rows) - MAX_HISTORY
 
-    while len(all_rows) > MAX_HISTORY:
-        oldest = all_rows.pop(0)
-        old_path = oldest.get("storage_path")
-        if old_path:
+    if overflow > 0:
+        oldest_rows = all_rows[:overflow]
+        old_paths = [r["storage_path"] for r in oldest_rows if r.get("storage_path")]
+        old_ids = [r["id"] for r in oldest_rows if r.get("id") is not None]
+        if old_paths:
             try:
-                bucket.remove([old_path])
+                bucket.remove(old_paths)
             except Exception:
                 pass
-        if oldest.get("id") is not None:
-            sb.table("canvas_history").delete().eq("id", oldest["id"]).execute()
+        if old_ids:
+            sb.table("canvas_history").delete().in_("id", old_ids).execute()
+        total_count = MAX_HISTORY
+    else:
+        total_count = len(all_rows)
 
     return {
         "status": "success",
         "message": "畫布已更新並存入雲端歷史紀錄",
         "image_url": image_url,
-        "total_history": len(all_rows),
+        "total_history": total_count,
     }
 
 
 @app.get("/my_history/{username}")
 def get_my_history(username: str):
-    """取得自己的歷史畫布（由新到舊）"""
     clean_user = username.strip()
     sb = get_supabase()
     res = (
@@ -482,39 +475,27 @@ def get_my_history(username: str):
         .order("id", desc=True)
         .execute()
     )
-    records = [
-        {
-            "filename": r["filename"],
-            "url": r["image_url"],
-            "created_at": r["created_at"],
-        }
-        for r in (res.data or [])
-    ]
-    return {"history": records}
+    return {
+        "history": [
+            {
+                "filename": r["filename"],
+                "url": r["image_url"],
+                "created_at": r["created_at"],
+            }
+            for r in (res.data or [])
+        ]
+    }
 
 
 @app.get("/partner_latest/{username}")
 def get_partner_latest(username: str):
-    """取得已配對對象的最新畫布與顯示暱稱"""
     clean_user = username.strip()
     sb = get_supabase()
-    paired_list = get_paired_list_cloud(
-        sb,
-        clean_user,
-        None,
+    partner_name, partner_row, custom_map, paired_list = build_paired_list_and_partner(
+        sb, clean_user
     )
 
-    pair_res = (
-        sb.table("partner_pairings")
-        .select("partner_username")
-        .eq("username", clean_user)
-        .limit(1)
-        .execute()
-    )
-    partner_name = pair_res.data[0]["partner_username"] if pair_res.data else None
-    paired_list = get_paired_list_cloud(sb, clean_user, partner_name)
-
-    if not partner_name:
+    if not partner_name or not partner_row:
         return {
             "partner": None,
             "partner_nickname": None,
@@ -523,19 +504,7 @@ def get_partner_latest(username: str):
             "paired_list": paired_list,
         }
 
-    p_row = get_user_row(sb, partner_name)
-    if not p_row:
-        return {
-            "partner": None,
-            "partner_nickname": None,
-            "partner_share_code": None,
-            "latest": None,
-            "paired_list": paired_list,
-        }
-
-    custom_map = get_friend_nicknames_map(sb, clean_user)
-    display_nick = resolve_display_name(clean_user, partner_name, p_row, custom_map)
-
+    display_nick = resolve_display_name(partner_name, partner_row, custom_map)
     latest_res = (
         sb.table("canvas_history")
         .select("filename, image_url, created_at")
@@ -556,7 +525,7 @@ def get_partner_latest(username: str):
     return {
         "partner": partner_name,
         "partner_nickname": display_nick,
-        "partner_share_code": p_row.get("share_code"),
+        "partner_share_code": partner_row.get("share_code"),
         "latest": latest_record,
         "paired_list": paired_list,
     }
